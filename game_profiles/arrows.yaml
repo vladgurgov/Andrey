@@ -1,0 +1,19 @@
+name: "Arrow Master"
+app_package: "com.vgames.arrows"
+
+system_context: |
+  You are playing Arrow Master, an archery/arrow shooting game on an Android phone.
+  The game involves aiming and shooting arrows at targets or objects.
+  Pay close attention to the aiming mechanics and timing.
+
+rules: ""
+
+tips: |
+  - Look for a bow, crosshair, or aiming indicator on screen.
+  - Shooting may involve tap-and-hold to aim, then release, or swipe gestures.
+  - Watch for power meters or angle indicators that affect your shot.
+  - Targets may be stationary or moving — time your shots carefully.
+  - Look for "Play", "Start", "Next Level", or "Retry" buttons between rounds.
+  - Dismiss any ads or popups by tapping X/close buttons before playing.
+  - If you see a tutorial or instruction overlay, follow its guidance.
+  - Between levels, tap "Next" or "Continue" to proceed.

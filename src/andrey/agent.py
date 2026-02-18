@@ -56,6 +56,7 @@ class AgentLoop:
         self._step = 0
         self._consecutive_errors = 0
         self._no_change_count = 0
+        self._consecutive_waits = 0
         self._last_screenshot_hash: Optional[int] = None
         self._running = False
         self._screenshot_dir = Path(config.screenshot_dir)
@@ -220,17 +221,49 @@ class AgentLoop:
 
             # Screen change detection
             post_hash = self._screenshot_hash(result_screenshot)
-            if pre_hash is not None and post_hash == pre_hash:
+            screen_changed = pre_hash is None or post_hash != pre_hash
+
+            # Track consecutive waits
+            if tool_call.tool_name == "wait":
+                self._consecutive_waits += 1
+            else:
+                self._consecutive_waits = 0
+
+            if not screen_changed:
                 self._no_change_count += 1
-                result["text_result"] += (
-                    " WARNING: The screen did NOT change after this action. "
-                    "Your target was probably wrong."
+
+                # Build failure message — prepend so Claude sees it FIRST
+                action_desc = self._describe_action(tool_call)
+                fail_msg = (
+                    f"\n⚠️ ACTION FAILED — SCREEN UNCHANGED ⚠️\n"
+                    f"Your action {action_desc} had NO EFFECT on the game. "
+                    f"The screen is identical to before.\n"
+                    f"Do NOT describe this action as successful — it FAILED.\n"
+                    f"Look at the screenshot carefully and try a completely "
+                    f"different element or approach.\n"
                 )
                 if self._no_change_count >= 3:
-                    result["text_result"] += (
-                        f" You have made {self._no_change_count} actions with "
-                        f"no screen change. Try a completely different approach."
+                    fail_msg += (
+                        f"You have now failed {self._no_change_count} times "
+                        f"in a row. Try something COMPLETELY different.\n"
                     )
+
+                # Consecutive wait escalation
+                if self._consecutive_waits >= 3:
+                    fail_msg += (
+                        "🛑 STOP WAITING. You have waited 3+ times with "
+                        "no change. You MUST take an action (tap, swipe) "
+                        "next. Do NOT call wait().\n"
+                    )
+                elif self._consecutive_waits >= 2:
+                    fail_msg += (
+                        "⚠️ You have waited 2+ times with no screen change. "
+                        "The game is likely waiting for YOUR input. "
+                        "Try tapping an interactive element instead of waiting.\n"
+                    )
+
+                # Prepend failure message before the normal result
+                result["text_result"] = fail_msg + result["text_result"]
             else:
                 self._no_change_count = 0
             self._last_screenshot_hash = post_hash
@@ -417,6 +450,20 @@ class AgentLoop:
                 "text_result": f"Unknown tool: {name}",
                 "is_error": True,
             }
+
+    @staticmethod
+    def _describe_action(tool_call: ToolCall) -> str:
+        """Human-readable description of a tool call for failure messages."""
+        name = tool_call.tool_name
+        inp = tool_call.tool_input
+        if name == "tap_element":
+            return f"tap_element({inp.get('element_id')})"
+        elif name == "tap":
+            return f"tap({inp.get('x')}, {inp.get('y')})"
+        elif name == "wait":
+            return f"wait({inp.get('seconds', 2)}s)"
+        else:
+            return name
 
     def _parse_screenshot(self, screenshot: Image.Image) -> ParseResult:
         """Run OmniParser on a screenshot, or return raw image if disabled."""
